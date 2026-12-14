@@ -2,23 +2,28 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key>
-  <string>com.chetan.kharcha-mini-poll</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/usr/local/bin/bun</string>
-    <string>run</string>
-    <string>/Users/chetanjain/Desktop/code/kharcha-mini/src/sync/poll-vps.ts</string>
-  </array>
-  <key>StartInterval</key>
-  <integer>30</integer>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>AbandonProcessGroup</key>
-  <true/>
-  <key>StandardOutPath</key>
-  <string>/Users/chetanjain/Library/Logs/kharcha-mini-poll.log</string>
-  <key>StandardErrorPath</key>
-  <string>/Users/chetanjain/Library/Logs/kharcha-mini-poll.err.log</string>
+	<key>AbandonProcessGroup</key>
+	<true/>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>AI_MODEL</key>
+		<string>ocg/glm-5.3-flash</string>
+	</dict>
+	<key>Label</key>
+	<string>com.chetan.kharcha-mini-poll</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/usr/local/bin/bun</string>
+		<string>run</string>
+		<string>/Users/chetanjain/Desktop/code/kharcha-mini/src/sync/poll-vps.ts</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/Users/chetanjain/Library/Logs/kharcha-mini-poll.err.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/chetanjain/Library/Logs/kharcha-mini-poll.log</string>
+	<key>StartInterval</key>
+	<integer>30</integer>
 </dict>
 </plist>
