@@ -28,6 +28,16 @@ const VAULT_RUN = join(homedir(), ".local/bin/vault-run");
 const WITH_KEY_CMD = [VAULT_RUN, "kharcha-mini.9router-key", "AI_API_KEY=password", "--", process.execPath, "run", import.meta.path];
 // Set on the re-run so a vault-run that yields no key cannot loop.
 const KEY_FETCHED_ENV = "KHARCHA_MINI_KEY_FETCHED";
+// Every run ends itself before the poll job's 10-min cap. That cap kills only the first
+// process of poll -> run.ts -> vault-run -> run.ts, and vault-run does not pass a kill on.
+const RUN_DEADLINE_MS = 9 * 60_000;
+// A big backlog stops taking new messages here, so the run still pushes and sends its heartbeat;
+// the cursor moves per row, so the next run carries on. The deadline above is for real hangs.
+const BATCH_BUDGET_MS = 7 * 60_000;
+// The re-run under vault-run shares the first process's clock, so both stop together.
+const STARTED_AT_ENV = "KHARCHA_MINI_STARTED_AT";
+const STARTED_AT = Number(process.env[STARTED_AT_ENV]) || Date.now();
+let keyProc: Bun.Subprocess | undefined;
 
 function log(...parts: unknown[]): void {
   const ts = new Date().toISOString();
@@ -215,13 +225,19 @@ async function processBatch(
       return { processed: 0, nextCursor: cursor, errors: 0 };
     }
 
-    if (!process.env.AI_API_KEY && !process.env[KEY_FETCHED_ENV]) {
+    if (!process.env.AI_API_KEY) {
+      // A keyless run would store unparsed messages as failed rows that are never retried.
+      if (process.env[KEY_FETCHED_ENV]) throw new Error("vault-run gave no AI_API_KEY; new messages wait for the next run");
       return { processed: 0, nextCursor: cursor, errors: 0, needsKey: true };
     }
 
     log(`fetched ${messages.length} message(s) after rowid ${cursor}`);
 
     for (const msg of messages) {
+      if (Date.now() - STARTED_AT > BATCH_BUDGET_MS) {
+        log(`batch budget of 7 min used; ${messages.length - processed - errors} message(s) left for the next run`);
+        break;
+      }
       try {
         if (!msg.senderId) continue;
 
@@ -259,6 +275,13 @@ async function processBatch(
 }
 
 async function main(): Promise<void> {
+  setTimeout(() => {
+    logError("ingest exceeded its 9-min deadline; exiting");
+    // Stops a vault-run that hangs before it starts the re-run; a started re-run has its own deadline.
+    keyProc?.kill("SIGKILL");
+    process.exit(1);
+  }, Math.max(0, RUN_DEADLINE_MS - (Date.now() - STARTED_AT))).unref();
+
   log("kharcha-mini ingest started");
 
   ensureSchema();
@@ -280,12 +303,16 @@ async function main(): Promise<void> {
 
   if (needsKey) {
     // Nothing was written yet; the re-run under vault-run does the whole cycle.
-    const proc = Bun.spawn(WITH_KEY_CMD, {
+    keyProc = Bun.spawn(WITH_KEY_CMD, {
       stdout: "inherit",
       stderr: "inherit",
-      env: { ...process.env, [KEY_FETCHED_ENV]: "1" },
+      env: { ...process.env, [KEY_FETCHED_ENV]: "1", [STARTED_AT_ENV]: String(STARTED_AT) },
     });
-    process.exit(await proc.exited);
+    const code = await keyProc.exited;
+    // Without the key the new messages wait: a keyless run would store unparsed ones as
+    // failed rows that are never retried. The next run tries again.
+    if (code !== 0) logError(`re-run under vault-run exited ${code}; new messages wait for the next run`);
+    process.exit(code);
   }
 
   log(
