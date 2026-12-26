@@ -28,11 +28,12 @@ function ensureConnection(): void {
   //   - cache_size -4000: 4 MB page cache, enough for hot allowlist/config rows.
   //   - busy_timeout 5000: the poll-started ingest can overlap the scheduled
   //     one; wait up to 5 s for the lock instead of failing the write at once.
+  // busy_timeout goes first so the other pragmas also wait for a lock.
+  sqliteInstance.exec("PRAGMA busy_timeout = 5000;");
   sqliteInstance.exec("PRAGMA journal_mode = WAL;");
   sqliteInstance.exec("PRAGMA synchronous = NORMAL;");
   sqliteInstance.exec("PRAGMA temp_store = MEMORY;");
   sqliteInstance.exec("PRAGMA cache_size = -4000;");
-  sqliteInstance.exec("PRAGMA busy_timeout = 5000;");
 
   dbInstance = drizzle(sqliteInstance, { schema });
 }
