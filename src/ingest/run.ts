@@ -6,7 +6,7 @@ import { db } from "../db/connection";
 import { and, eq, sql } from "drizzle-orm";
 import { transactions } from "../db/schema";
 import { getConfig, setConfig } from "../db/config";
-import { getActiveAllowlist, findByRawSenderId } from "./allowlist";
+import { getActiveAllowlist, findByRawSenderId, type AllowlistEntry } from "./allowlist";
 import { openChatDb, queryMessages, type ChatMessage } from "./chatdb-reader";
 import { parseMessage, type ParseOutcome } from "../parsers";
 import { DATE_TIME_FORMAT } from "../parsers/utils";
@@ -68,10 +68,8 @@ async function sendHeartbeat(): Promise<void> {
 async function upsertTransaction(
   msg: ChatMessage,
   outcome: ParseOutcome,
+  allowlistEntry: AllowlistEntry | null,
 ): Promise<void> {
-  const allowlistEntry = msg.senderId
-    ? await findByRawSenderId(msg.senderId)
-    : null;
   const bankName = outcome.bankName ?? allowlistEntry?.bankName ?? null;
   const parserKey = outcome.parserKey ?? allowlistEntry?.parserKey ?? null;
 
@@ -111,7 +109,10 @@ async function upsertTransaction(
   let pairedBill = false;
   if (category === "Credit Card Payment") {
     const near = await db
-      .select({ merchant: transactions.merchant, deletedAt: transactions.deletedAt })
+      .select({
+        merchant: transactions.merchant,
+        deletedAt: transactions.deletedAt,
+      })
       .from(transactions)
       .where(
         and(
@@ -224,7 +225,7 @@ async function processBatch(
           msg.date,
         );
 
-        await upsertTransaction(msg, outcome);
+        await upsertTransaction(msg, outcome, allowlistEntry);
 
         // Cursor advances per successfully-committed row, not per batch.
         await setConfig(CURSOR_KEY, String(msg.rowid));

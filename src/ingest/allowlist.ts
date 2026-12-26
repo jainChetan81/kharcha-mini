@@ -21,15 +21,6 @@ export async function getActiveAllowlist(): Promise<AllowlistEntry[]> {
   return rows;
 }
 
-export async function getActiveBankCodes(): Promise<string[]> {
-  const rows = await db
-    .select({ bankCode: senderAllowlist.bankCode })
-    .from(senderAllowlist)
-    .where(eq(senderAllowlist.isActive, 1))
-    .all();
-  return rows.map((r) => r.bankCode);
-}
-
 export async function upsertAllowlistEntry(
   bankCode: string,
   bankName: string | null = null,
@@ -52,13 +43,6 @@ export async function upsertAllowlistEntry(
         isActive: isActive ? 1 : 0,
       },
     });
-}
-
-export async function deactivateBankCode(bankCode: string): Promise<void> {
-  await db
-    .update(senderAllowlist)
-    .set({ isActive: 0 })
-    .where(eq(senderAllowlist.bankCode, bankCode.toUpperCase()));
 }
 
 /**

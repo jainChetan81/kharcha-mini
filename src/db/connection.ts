@@ -5,7 +5,7 @@ import * as schema from "./schema";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-export let DB_PATH = "";
+let DB_PATH = "";
 
 let sqliteInstance: Database | undefined;
 let dbInstance: BunSQLiteDatabase<typeof schema> | undefined;
@@ -58,11 +58,3 @@ export const sqlite = createLazyProxy<Database>(() => {
   ensureConnection();
   return sqliteInstance!;
 });
-
-export function checkpointWal(): void {
-  try {
-    sqlite.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-  } catch {
-    // Best-effort; a missed checkpoint degrades to prior behaviour.
-  }
-}

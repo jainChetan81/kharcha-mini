@@ -32,7 +32,6 @@ jobs:
 
       # verify:api boots the real server against a throwaway SQLite file in
       # $TMPDIR and exercises every route, so it runs anywhere bun does. The
-      # other verify:* scripts read the live transaction DB on the mini and
-      # are deliberately not run here.
+      # other verify:* scripts also use a temp DB but are not run in CI yet.
       - name: verify API
         run: bun run verify:api

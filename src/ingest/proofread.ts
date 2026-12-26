@@ -87,25 +87,17 @@ function logError(...parts: unknown[]): void {
 
 function applyAlias(
   outcome: ParseOutcome,
+  parsed: ParsedTransaction,
   alias: { canonicalMerchant: string; category: string | null },
 ): ParseOutcome {
   return {
     ...outcome,
-    parsed: outcome.parsed
-      ? {
-          ...outcome.parsed,
-          merchant: alias.canonicalMerchant,
-          category: alias.category ?? outcome.parsed.category ?? "Other",
-          confidence: "high",
-        }
-      : {
-          amount: 0,
-          merchant: alias.canonicalMerchant,
-          date: null,
-          type: "expense",
-          category: alias.category ?? "Other",
-          confidence: "high",
-        },
+    parsed: {
+      ...parsed,
+      merchant: alias.canonicalMerchant,
+      category: alias.category ?? parsed.category ?? "Other",
+      confidence: "high",
+    },
   };
 }
 
@@ -153,14 +145,14 @@ export async function resolveWithProofread(
   //    "Openrouter" (2026-11-25 audit). Placeholders never use aliases.
   const initialMerchant = initialOutcome.parsed?.merchant;
   const aliasable = !!initialMerchant && !isGenericPlaceholder(initialMerchant);
-  if (aliasable && initialMerchant) {
+  if (aliasable && initialMerchant && initialOutcome.parsed) {
     const alias = await findAlias(initialMerchant);
     if (alias) {
       await incrementHitCount(alias.id);
       log(
         `skipped-via-alias: "${initialMerchant}" -> "${alias.canonicalMerchant}"`,
       );
-      return applyAlias(initialOutcome, alias);
+      return applyAlias(initialOutcome, initialOutcome.parsed, alias);
     }
   }
 
@@ -177,17 +169,6 @@ export async function resolveWithProofread(
     return initialOutcome;
   }
 
-  // 3b. Look up an alias hint to pass into the AI prompt even when there was
-  //     no exact-match short-circuit above (e.g. the regex merchant was a
-  //     generic placeholder, so findAlias() on it wouldn't match anything
-  //     useful — but a person-name/bare-UPI-handle merchant from an earlier
-  //     manually-corrected occurrence might still be relevant context).
-  //     Confirmed necessary by the 2026-07-17 audit: a fresh AI call with no
-  //     alias context recategorized known recurring person-name merchants
-  //     (e.g. a tiffin vendor paid by UPI) from "Food" to "Other".
-  const aliasHint =
-    aliasable && initialMerchant ? await findAlias(initialMerchant) : null;
-
   // 4. Call OpenRouter.
   log("fired");
   try {
@@ -200,12 +181,6 @@ export async function resolveWithProofread(
       bankName,
       partial,
       messageDate,
-      aliasHint: aliasHint
-        ? {
-            canonicalMerchant: aliasHint.canonicalMerchant,
-            category: aliasHint.category,
-          }
-        : null,
     });
 
     if (!result.parsed) {

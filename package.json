@@ -6,7 +6,6 @@
   "type": "module",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "drizzle:generate": "drizzle-kit generate",
     "drizzle:studio": "drizzle-kit studio",
     "ingest": "bun run src/ingest/run.ts",
     "push:vps": "bun run src/sync/push-vps.ts",
