@@ -1,14 +1,11 @@
-import { homedir } from "node:os";
 import { join } from "node:path";
 import { getConfig } from "../db/config";
 
 const TIMEOUT_MS = 10_000;
 const INGEST_TIMEOUT_MS = 10 * 60_000;
 const RUN_TS = join(import.meta.dir, "../ingest/run.ts");
-// Fetch the AI key only for a requested ingest. The 30 s poll does not need it, and
-// wrapping the poll in vault-run started the Bitwarden CLI (~190 MB) every 30 s.
-const VAULT_RUN = join(homedir(), ".local/bin/vault-run");
-const INGEST_CMD = [VAULT_RUN, "kharcha-mini.9router-key", "AI_API_KEY=password", "--", process.execPath, "run", RUN_TS];
+// run.ts fetches the AI key itself, and only when there are new messages.
+const INGEST_CMD = [process.execPath, "run", RUN_TS];
 
 function log(...parts: unknown[]): void {
   // eslint-disable-next-line no-console
