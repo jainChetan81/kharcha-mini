@@ -28,6 +28,9 @@ const VAULT_RUN = join(homedir(), ".local/bin/vault-run");
 const WITH_KEY_CMD = [VAULT_RUN, "kharcha-mini.9router-key", "AI_API_KEY=password", "--", process.execPath, "run", import.meta.path];
 // Set on the re-run so a vault-run that yields no key cannot loop.
 const KEY_FETCHED_ENV = "KHARCHA_MINI_KEY_FETCHED";
+// Every run ends itself before the poll job's 10-min cap. That cap kills only the first
+// process of poll -> run.ts -> vault-run -> run.ts, and vault-run does not pass a kill on.
+const RUN_DEADLINE_MS = 9 * 60_000;
 
 function log(...parts: unknown[]): void {
   const ts = new Date().toISOString();
@@ -259,6 +262,11 @@ async function processBatch(
 }
 
 async function main(): Promise<void> {
+  setTimeout(() => {
+    logError("ingest exceeded its 9-min deadline; exiting");
+    process.exit(1);
+  }, RUN_DEADLINE_MS).unref();
+
   log("kharcha-mini ingest started");
 
   ensureSchema();
@@ -284,8 +292,15 @@ async function main(): Promise<void> {
       stdout: "inherit",
       stderr: "inherit",
       env: { ...process.env, [KEY_FETCHED_ENV]: "1" },
+      // Covers a vault-run that hangs before it starts the re-run.
+      timeout: RUN_DEADLINE_MS + 30_000,
+      killSignal: "SIGKILL",
     });
-    process.exit(await proc.exited);
+    const code = await proc.exited;
+    // Without the key the new messages wait: a keyless run would store unparsed ones as
+    // failed rows that are never retried. The next run tries again.
+    if (code !== 0) logError(`re-run under vault-run exited ${code}; new messages wait for the next run`);
+    process.exit(code);
   }
 
   log(
