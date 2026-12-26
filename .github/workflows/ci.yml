@@ -30,6 +30,9 @@ jobs:
       - name: typecheck
         run: bun run typecheck
 
+      - name: unit tests
+        run: bun test
+
       # verify:api boots the real server against a throwaway SQLite file in
       # $TMPDIR and exercises every route, so it runs anywhere bun does. The
       # other verify:* scripts also use a temp DB but are not run in CI yet.

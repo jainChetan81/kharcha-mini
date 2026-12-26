@@ -121,6 +121,18 @@ export interface OpenRouterParseResult {
   errorMessage?: string;
 }
 
+/** True when a YYYY-MM-DD string names a real calendar day (rejects e.g. 2026-02-31). */
+export function isRealIsoDate(value: string): boolean {
+  const [year, month, day] = value.split("-").map(Number);
+  const date = new Date(0);
+  date.setUTCFullYear(year, month - 1, day);
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
 const openRouterTransactionSchema = z.object({
   is_transaction: z.boolean(),
   type: z.enum(["income", "expense", "investment"], {
@@ -133,7 +145,8 @@ const openRouterTransactionSchema = z.object({
   category: z.string().min(1, "Category is required"),
   date: z
     .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD"),
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD")
+    .refine(isRealIsoDate, "Date is not a real calendar date"),
   confidence: z.enum(["high", "medium", "low"]),
   reference_number: z.string().nullable().optional(),
 });
@@ -236,13 +249,6 @@ function buildUserContent(params: {
   ]
     .filter(Boolean)
     .join("\n");
-  // A person's name or bare UPI handle gives the model no category signal on
-  // its own (e.g. "RAVINDRA KUMAR YADA" is a recurring tiffin vendor, not
-  // classifiable from the name alone). When the raw regex merchant already
-  // matched a known alias, tell the model — otherwise a fresh AI call
-  // silently regresses well-categorized recurring merchants to "Other" (this
-  // regression was confirmed in the 2026-07-17 historical audit).
-
   const sanitized = sanitizeForPrompt(params.rawBody).slice(
     0,
     OPENROUTER_MAX_CHARS,

@@ -112,6 +112,7 @@ async function upsertTransaction(
       .select({
         merchant: transactions.merchant,
         deletedAt: transactions.deletedAt,
+        rawText: transactions.rawText,
       })
       .from(transactions)
       .where(
@@ -121,7 +122,7 @@ async function upsertTransaction(
           sql`abs(julianday(${transactions.date}) - julianday(${dateText})) <= 3`,
         ),
       );
-    pairedBill = pairsWithCardBill(near, merchant);
+    pairedBill = pairsWithCardBill(near, merchant, msg.text);
   }
 
   // One SIP debit sends two SMS: the "Debit INR ... ACH-DR" alert (amount matches the bank
