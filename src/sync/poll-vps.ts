@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { getConfig } from "../db/config";
+import { Database } from "bun:sqlite";
 
 const TIMEOUT_MS = 10_000;
 const INGEST_TIMEOUT_MS = 10 * 60_000;
@@ -9,6 +9,23 @@ const RUN_TS = join(import.meta.dir, "../ingest/run.ts");
 // wrapping the poll in vault-run started the Bitwarden CLI (~190 MB) every 30 s.
 const VAULT_RUN = join(homedir(), ".local/bin/vault-run");
 const INGEST_CMD = [VAULT_RUN, "kharcha-mini.9router-key", "AI_API_KEY=password", "--", process.execPath, "run", RUN_TS];
+
+// The poll runs 2,880 times a day and only needs two config values, so it reads them with
+// bun:sqlite directly; importing the drizzle connection costs more than the read.
+// Same path rule as src/db/connection.ts.
+function readPushConfig(): { url?: string; token?: string } {
+  const path = process.env.KHARCHA_MINI_DB ?? `${process.env.HOME}/Desktop/code/kharcha-mini/data/kharcha-mini.db`;
+  const db = new Database(path, { readonly: true });
+  try {
+    const rows = db
+      .query<{ key: string; value: string }, []>("SELECT key, value FROM config WHERE key IN ('vps_push_url', 'vps_push_token')")
+      .all();
+    const get = (key: string) => rows.find((r) => r.key === key)?.value.trim();
+    return { url: get("vps_push_url")?.replace(/\/+$/, ""), token: get("vps_push_token") };
+  } finally {
+    db.close();
+  }
+}
 
 function log(...parts: unknown[]): void {
   // eslint-disable-next-line no-console
@@ -30,8 +47,7 @@ async function poll(url: string, token: string, done: boolean): Promise<{ sync: 
  */
 export async function pollVps(): Promise<void> {
   try {
-    const url = (await getConfig("vps_push_url"))?.trim().replace(/\/+$/, "");
-    const token = (await getConfig("vps_push_token"))?.trim();
+    const { url, token } = readPushConfig();
     if (!url || !token) return;
     const { sync } = await poll(url, token, false);
     if (!sync) return;
