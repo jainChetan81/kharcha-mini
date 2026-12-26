@@ -31,6 +31,7 @@ const KEY_FETCHED_ENV = "KHARCHA_MINI_KEY_FETCHED";
 // Every run ends itself before the poll job's 10-min cap. That cap kills only the first
 // process of poll -> run.ts -> vault-run -> run.ts, and vault-run does not pass a kill on.
 const RUN_DEADLINE_MS = 9 * 60_000;
+let keyProc: Bun.Subprocess | undefined;
 
 function log(...parts: unknown[]): void {
   const ts = new Date().toISOString();
@@ -218,7 +219,9 @@ async function processBatch(
       return { processed: 0, nextCursor: cursor, errors: 0 };
     }
 
-    if (!process.env.AI_API_KEY && !process.env[KEY_FETCHED_ENV]) {
+    if (!process.env.AI_API_KEY) {
+      // A keyless run would store unparsed messages as failed rows that are never retried.
+      if (process.env[KEY_FETCHED_ENV]) throw new Error("vault-run gave no AI_API_KEY; new messages wait for the next run");
       return { processed: 0, nextCursor: cursor, errors: 0, needsKey: true };
     }
 
@@ -264,6 +267,8 @@ async function processBatch(
 async function main(): Promise<void> {
   setTimeout(() => {
     logError("ingest exceeded its 9-min deadline; exiting");
+    // Stops a vault-run that hangs before it starts the re-run; a started re-run has its own deadline.
+    keyProc?.kill("SIGKILL");
     process.exit(1);
   }, RUN_DEADLINE_MS).unref();
 
@@ -288,15 +293,12 @@ async function main(): Promise<void> {
 
   if (needsKey) {
     // Nothing was written yet; the re-run under vault-run does the whole cycle.
-    const proc = Bun.spawn(WITH_KEY_CMD, {
+    keyProc = Bun.spawn(WITH_KEY_CMD, {
       stdout: "inherit",
       stderr: "inherit",
       env: { ...process.env, [KEY_FETCHED_ENV]: "1" },
-      // Covers a vault-run that hangs before it starts the re-run.
-      timeout: RUN_DEADLINE_MS + 30_000,
-      killSignal: "SIGKILL",
     });
-    const code = await proc.exited;
+    const code = await keyProc.exited;
     // Without the key the new messages wait: a keyless run would store unparsed ones as
     // failed rows that are never retried. The next run tries again.
     if (code !== 0) logError(`re-run under vault-run exited ${code}; new messages wait for the next run`);
