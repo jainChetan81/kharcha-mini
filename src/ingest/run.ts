@@ -20,8 +20,6 @@ import { isAchDrAlert, isIndianClearing, isNachNotice, pairsWithAchDebit } from 
 const BATCH_SIZE = 500;
 const CURSOR_KEY = "chat_db_last_rowid";
 const LAST_POLL_AT_KEY = "last_poll_at";
-const KUMA_PUSH_SCRIPT = `${homedir()}/scripts/kuma_push.sh`;
-const KUMA_MONITOR_NAME = "kharcha-mini-ingest";
 // The AI key is fetched only when there are new messages: vault-run starts the Bitwarden CLI
 // (~350 ms, ~190 MB) and about 96% of the 15-min runs find nothing to parse.
 const VAULT_RUN = join(homedir(), ".local/bin/vault-run");
@@ -31,7 +29,7 @@ const KEY_FETCHED_ENV = "KHARCHA_MINI_KEY_FETCHED";
 // Every run ends itself before the poll job's 10-min cap. That cap kills only the first
 // process of poll -> run.ts -> vault-run -> run.ts, and vault-run does not pass a kill on.
 const RUN_DEADLINE_MS = 9 * 60_000;
-// A big backlog stops taking new messages here, so the run still pushes and sends its heartbeat;
+// A big backlog stops taking new messages here, so the run still pushes;
 // the cursor moves per row, so the next run carries on. The deadline above is for real hangs.
 const BATCH_BUDGET_MS = 7 * 60_000;
 // The re-run under vault-run shares the first process's clock, so both stop together.
@@ -66,19 +64,6 @@ function computeFingerprint(
     ? `${referenceNumber}|${amount}|${dateKey}`
     : `${senderId}|${amount}|${dateKey}`;
   return createHash("sha256").update(payload).digest("hex");
-}
-
-async function sendHeartbeat(): Promise<void> {
-  // Fire-and-forget kuma heartbeat using the machine's standard push driver.
-  try {
-    const proc = Bun.spawn(["bash", KUMA_PUSH_SCRIPT, KUMA_MONITOR_NAME], {
-      stdout: "ignore",
-      stderr: "ignore",
-    });
-    await proc.exited;
-  } catch (err) {
-    logError("heartbeat failed:", err instanceof Error ? err.message : err);
-  }
 }
 
 async function upsertTransaction(
@@ -289,7 +274,6 @@ async function main(): Promise<void> {
   const allowlist = await getActiveAllowlist();
   if (allowlist.length === 0) {
     log("sender allowlist is empty; nothing to poll. run: bun run seed:allowlist");
-    await sendHeartbeat();
     return;
   }
 
@@ -325,7 +309,6 @@ async function main(): Promise<void> {
   } catch (err) {
     logError("vps push failed:", err instanceof Error ? err.message : err);
   }
-  await sendHeartbeat();
 }
 
 main().catch((err) => {

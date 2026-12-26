@@ -85,23 +85,9 @@ launchctl print gui/$(id -u)/com.chetan.kharcha-mini-poll | grep state
 
 Logs: `~/Library/Logs/kharcha-mini-poll.log` and `.err.log`.
 
-## 5. kuma heartbeat
+## 5. heartbeat (retired 2026-12-26)
 
-Add a Push monitor in Uptime Kuma (`http://mini:3001`) named
-`kharcha-mini-ingest`. Copy its push URL into `~/scripts/kuma_push.conf`:
-
-```
-kharcha-mini-ingest=http://127.0.0.1:3001/api/push/TOKEN?status=up&msg=OK&ping=
-```
-
-The poll script calls `bash ~/scripts/kuma_push.sh kharcha-mini-ingest` after
-every run. If the monitor isn't configured yet, the script logs a skip and exits
-0.
-
-**Important:** one heartbeat only proves the job *ran*. Detecting a silent
-zero-new-transactions stretch (e.g. iCloud sync stopped) needs a second signal
-beyond job-liveness. That is a later step; this runbook will be updated when it
-lands.
+Uptime Kuma is retired. The ingest sends no heartbeat, and nothing replaces it.
 
 ## 6. parser coverage + AI proofread gate
 
