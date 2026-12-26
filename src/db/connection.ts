@@ -2,6 +2,7 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { Database } from "bun:sqlite";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import * as schema from "./schema";
+import { dbPath } from "./path";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -13,9 +14,7 @@ let dbInstance: BunSQLiteDatabase<typeof schema> | undefined;
 function ensureConnection(): void {
   if (sqliteInstance) return;
 
-  DB_PATH =
-    process.env.KHARCHA_MINI_DB ??
-    `${process.env.HOME}/Desktop/code/kharcha-mini/data/kharcha-mini.db`;
+  DB_PATH = dbPath();
 
   // Ensure the data directory exists before SQLite tries to create the file.
   mkdirSync(dirname(DB_PATH), { recursive: true });

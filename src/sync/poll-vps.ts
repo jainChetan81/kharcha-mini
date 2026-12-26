@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { Database } from "bun:sqlite";
+import { dbPath } from "../db/path";
 
 const TIMEOUT_MS = 10_000;
 const INGEST_TIMEOUT_MS = 10 * 60_000;
@@ -12,10 +13,8 @@ const INGEST_CMD = [VAULT_RUN, "kharcha-mini.9router-key", "AI_API_KEY=password"
 
 // The poll runs 2,880 times a day and only needs two config values, so it reads them with
 // bun:sqlite directly; importing the drizzle connection costs more than the read.
-// Same path rule as src/db/connection.ts.
 function readPushConfig(): { url?: string; token?: string } {
-  const path = process.env.KHARCHA_MINI_DB ?? `${process.env.HOME}/Desktop/code/kharcha-mini/data/kharcha-mini.db`;
-  const db = new Database(path, { readonly: true });
+  const db = new Database(dbPath(), { readonly: true });
   try {
     const rows = db
       .query<{ key: string; value: string }, []>("SELECT key, value FROM config WHERE key IN ('vps_push_url', 'vps_push_token')")
