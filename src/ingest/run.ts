@@ -34,7 +34,9 @@ const RUN_DEADLINE_MS = 9 * 60_000;
 // A big backlog stops taking new messages here, so the run still pushes and sends its heartbeat;
 // the cursor moves per row, so the next run carries on. The deadline above is for real hangs.
 const BATCH_BUDGET_MS = 7 * 60_000;
-const STARTED_AT = Date.now();
+// The re-run under vault-run shares the first process's clock, so both stop together.
+const STARTED_AT_ENV = "KHARCHA_MINI_STARTED_AT";
+const STARTED_AT = Number(process.env[STARTED_AT_ENV]) || Date.now();
 let keyProc: Bun.Subprocess | undefined;
 
 function log(...parts: unknown[]): void {
@@ -278,7 +280,7 @@ async function main(): Promise<void> {
     // Stops a vault-run that hangs before it starts the re-run; a started re-run has its own deadline.
     keyProc?.kill("SIGKILL");
     process.exit(1);
-  }, RUN_DEADLINE_MS).unref();
+  }, Math.max(0, RUN_DEADLINE_MS - (Date.now() - STARTED_AT))).unref();
 
   log("kharcha-mini ingest started");
 
@@ -304,7 +306,7 @@ async function main(): Promise<void> {
     keyProc = Bun.spawn(WITH_KEY_CMD, {
       stdout: "inherit",
       stderr: "inherit",
-      env: { ...process.env, [KEY_FETCHED_ENV]: "1" },
+      env: { ...process.env, [KEY_FETCHED_ENV]: "1", [STARTED_AT_ENV]: String(STARTED_AT) },
     });
     const code = await keyProc.exited;
     // Without the key the new messages wait: a keyless run would store unparsed ones as
