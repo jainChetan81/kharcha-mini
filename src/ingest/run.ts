@@ -31,6 +31,10 @@ const KEY_FETCHED_ENV = "KHARCHA_MINI_KEY_FETCHED";
 // Every run ends itself before the poll job's 10-min cap. That cap kills only the first
 // process of poll -> run.ts -> vault-run -> run.ts, and vault-run does not pass a kill on.
 const RUN_DEADLINE_MS = 9 * 60_000;
+// A big backlog stops taking new messages here, so the run still pushes and sends its heartbeat;
+// the cursor moves per row, so the next run carries on. The deadline above is for real hangs.
+const BATCH_BUDGET_MS = 7 * 60_000;
+const STARTED_AT = Date.now();
 let keyProc: Bun.Subprocess | undefined;
 
 function log(...parts: unknown[]): void {
@@ -228,6 +232,10 @@ async function processBatch(
     log(`fetched ${messages.length} message(s) after rowid ${cursor}`);
 
     for (const msg of messages) {
+      if (Date.now() - STARTED_AT > BATCH_BUDGET_MS) {
+        log(`batch budget of 7 min used; ${messages.length - processed - errors} message(s) left for the next run`);
+        break;
+      }
       try {
         if (!msg.senderId) continue;
 
