@@ -22,6 +22,12 @@ const CURSOR_KEY = "chat_db_last_rowid";
 const LAST_POLL_AT_KEY = "last_poll_at";
 const KUMA_PUSH_SCRIPT = `${homedir()}/scripts/kuma_push.sh`;
 const KUMA_MONITOR_NAME = "kharcha-mini-ingest";
+// The AI key is fetched only when there are new messages: vault-run starts the Bitwarden CLI
+// (~350 ms, ~190 MB) and about 96% of the 15-min runs find nothing to parse.
+const VAULT_RUN = join(homedir(), ".local/bin/vault-run");
+const WITH_KEY_CMD = [VAULT_RUN, "kharcha-mini.9router-key", "AI_API_KEY=password", "--", process.execPath, "run", import.meta.path];
+// Set on the re-run so a vault-run that yields no key cannot loop.
+const KEY_FETCHED_ENV = "KHARCHA_MINI_KEY_FETCHED";
 
 function log(...parts: unknown[]): void {
   const ts = new Date().toISOString();
@@ -180,7 +186,7 @@ async function upsertTransaction(
 async function processBatch(
   cursor: number,
   bankCodes: string[],
-): Promise<{ processed: number; nextCursor: number; errors: number }> {
+): Promise<{ processed: number; nextCursor: number; errors: number; needsKey?: boolean }> {
   let chatDb;
   try {
     chatDb = openChatDb();
@@ -207,6 +213,10 @@ async function processBatch(
     if (messages.length === 0) {
       log("no new messages after rowid", cursor);
       return { processed: 0, nextCursor: cursor, errors: 0 };
+    }
+
+    if (!process.env.AI_API_KEY && !process.env[KEY_FETCHED_ENV]) {
+      return { processed: 0, nextCursor: cursor, errors: 0, needsKey: true };
     }
 
     log(`fetched ${messages.length} message(s) after rowid ${cursor}`);
@@ -263,10 +273,20 @@ async function main(): Promise<void> {
   const bankCodes = allowlist.map((e) => e.bankCode);
   const cursor = Number((await getConfig(CURSOR_KEY)) ?? "0");
 
-  const { processed, nextCursor, errors } = await processBatch(
+  const { processed, nextCursor, errors, needsKey } = await processBatch(
     cursor,
     bankCodes,
   );
+
+  if (needsKey) {
+    // Nothing was written yet; the re-run under vault-run does the whole cycle.
+    const proc = Bun.spawn(WITH_KEY_CMD, {
+      stdout: "inherit",
+      stderr: "inherit",
+      env: { ...process.env, [KEY_FETCHED_ENV]: "1" },
+    });
+    process.exit(await proc.exited);
+  }
 
   log(
     `ingest finished: processed=${processed}, nextCursor=${nextCursor}, errors=${errors}`,

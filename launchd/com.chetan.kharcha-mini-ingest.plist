@@ -13,10 +13,6 @@
 	<string>com.chetan.kharcha-mini-ingest</string>
 	<key>ProgramArguments</key>
 	<array>
-		<string>/Users/chetanjain/.local/bin/vault-run</string>
-		<string>kharcha-mini.9router-key</string>
-		<string>AI_API_KEY=password</string>
-		<string>--</string>
 		<string>/usr/local/bin/bun</string>
 		<string>run</string>
 		<string>/Users/chetanjain/Desktop/code/kharcha-mini/src/ingest/run.ts</string>
