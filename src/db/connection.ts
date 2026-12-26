@@ -5,7 +5,7 @@ import * as schema from "./schema";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
-export let DB_PATH = "";
+let DB_PATH = "";
 
 let sqliteInstance: Database | undefined;
 let dbInstance: BunSQLiteDatabase<typeof schema> | undefined;
@@ -27,10 +27,13 @@ function ensureConnection(): void {
   //   - synchronous NORMAL: safe with WAL; fsync only on checkpoint.
   //   - temp_store MEMORY: temp tables/spills stay in RAM for our dataset size.
   //   - cache_size -4000: 4 MB page cache, enough for hot allowlist/config rows.
+  //   - busy_timeout 5000: the poll-started ingest can overlap the scheduled
+  //     one; wait up to 5 s for the lock instead of failing the write at once.
   sqliteInstance.exec("PRAGMA journal_mode = WAL;");
   sqliteInstance.exec("PRAGMA synchronous = NORMAL;");
   sqliteInstance.exec("PRAGMA temp_store = MEMORY;");
   sqliteInstance.exec("PRAGMA cache_size = -4000;");
+  sqliteInstance.exec("PRAGMA busy_timeout = 5000;");
 
   dbInstance = drizzle(sqliteInstance, { schema });
 }
@@ -58,11 +61,3 @@ export const sqlite = createLazyProxy<Database>(() => {
   ensureConnection();
   return sqliteInstance!;
 });
-
-export function checkpointWal(): void {
-  try {
-    sqlite.exec("PRAGMA wal_checkpoint(TRUNCATE);");
-  } catch {
-    // Best-effort; a missed checkpoint degrades to prior behaviour.
-  }
-}

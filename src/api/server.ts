@@ -343,7 +343,7 @@ async function route(req: Request): Promise<Response> {
   const path = url.pathname;
 
   // Single-user, tailnet-only deployment: no auth on any route. Access control
-  // is the tailnet boundary (see runbook 11.5 — never funnel this port).
+  // is the tailnet boundary (see runbook section 11 — never funnel this port).
   if (method === "GET" && path === "/health") {
     return getHealth();
   }
